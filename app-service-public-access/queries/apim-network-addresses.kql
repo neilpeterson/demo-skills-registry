@@ -1,0 +1,10 @@
+Resources
+| where type =~ "microsoft.apimanagement/service"
+| project
+    resource_id = tolower(id),
+    name,
+    subscription_id = tolower(subscriptionId),
+    resource_group = resourceGroup,
+    public_ip_addresses = properties.publicIPAddresses,
+    private_ip_addresses = properties.privateIPAddresses,
+    additional_locations = properties.additionalLocations

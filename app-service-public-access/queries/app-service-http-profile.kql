@@ -1,0 +1,39 @@
+let AppResourceIds = dynamic(__APP_RESOURCE_IDS__);
+union isfuzzy=true
+(
+    AppServiceHTTPLogs
+    | extend source_table = "AppServiceHTTPLogs"
+),
+(
+    AzureDiagnostics
+    | where ResourceProvider == "MICROSOFT.WEB"
+    | where Category == "AppServiceHTTPLogs"
+    | extend source_table = "AzureDiagnostics"
+)
+| extend
+    resource_id = tolower(tostring(_ResourceId)),
+    source_ip = tostring(column_ifexists("CIp", column_ifexists("CIp_s", ""))),
+    request_path = tostring(column_ifexists("CsUriStem", column_ifexists("CsUriStem_s", ""))),
+    method = tostring(column_ifexists("CsMethod", column_ifexists("CsMethod_s", ""))),
+    user_agent = tostring(column_ifexists("UserAgent", column_ifexists("UserAgent_s", ""))),
+    referer = tostring(column_ifexists("Referer", column_ifexists("Referer_s", ""))),
+    host = tostring(column_ifexists("CsHost", column_ifexists("CsHost_s", ""))),
+    status_code = toint(column_ifexists("ScStatus", column_ifexists("ScStatus_d", 0)))
+| where resource_id in (AppResourceIds)
+| summarize
+    status_count = count(),
+    first_seen = min(TimeGenerated),
+    last_seen = max(TimeGenerated),
+    source_tables = make_set(source_table, 5)
+    by resource_id, source_ip, request_path, method, user_agent, referer, host, status_code
+| summarize
+    request_count = sum(status_count),
+    successful_requests = sumif(status_count, status_code between (200 .. 399)),
+    client_error_requests = sumif(status_count, status_code between (400 .. 499)),
+    server_error_requests = sumif(status_count, status_code between (500 .. 599)),
+    first_seen = min(first_seen),
+    last_seen = max(last_seen),
+    status_code_counts = make_bag(bag_pack(tostring(status_code), status_count), 20),
+    source_tables = make_set(source_tables, 5)
+    by resource_id, source_ip, request_path, method, user_agent, referer, host
+| order by request_count desc

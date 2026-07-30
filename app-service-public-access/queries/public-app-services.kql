@@ -1,0 +1,22 @@
+Resources
+| where type in~ ("microsoft.web/sites", "microsoft.web/sites/slots")
+| extend resource_id = tolower(id)
+| extend configuredPublicNetworkAccess = tostring(properties.publicNetworkAccess)
+| extend private_endpoint_count = array_length(properties.privateEndpointConnections)
+| extend publicNetworkAccess = case(
+    isnotempty(configuredPublicNetworkAccess), configuredPublicNetworkAccess,
+    private_endpoint_count > 0, "Disabled (implicit private endpoint default)",
+    isnull(private_endpoint_count), "Unknown (private endpoint visibility unavailable)",
+    "Enabled (default)")
+| where publicNetworkAccess startswith "Enabled"
+| project
+    resource_id,
+    name,
+    subscription_id = tolower(subscriptionId),
+    resource_group = resourceGroup,
+    location,
+    kind,
+    resource_type = tolower(type),
+    public_network_access = publicNetworkAccess,
+    private_endpoint_count
+| order by subscription_id asc, resource_group asc, name asc
